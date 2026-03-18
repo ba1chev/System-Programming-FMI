@@ -1,44 +1,63 @@
 #include <iostream>
-#include <stdexcept>
 #include "immintrin.h"
 
+typedef void (*functionPredicate)(float*, const float, size_t);
 
-void addScalarToArray(int* array, size_t size, const int scalar) {
-    if (!array) throw std::runtime_error("Nullptr detected");
+void addScalar(float* array, const float scalar, size_t size) {
+    if (!array || size == 0) {
+        throw std::runtime_error("Nullptr detected or size equal zero");
+    }
 
     for (size_t i = 0; i < size; i++) {
         array[i] += scalar;
     }
+    
 }
 
-void addScalarToArrayAVX(int* array, size_t size, const int scalar) {
-    if (!array) throw std::runtime_error("Nullptr detected");
+void addScalarAVX(float* array, const float scalar, size_t size) {
+    if (!array || size == 0) {
+        throw std::runtime_error("Nullptr deteceted or size equal zero");
+    }
 
-    __m256i scalarVector = _mm256_set1_epi32(scalar);
     size_t currentIndex = 0;
+    __m256 scalarVector = _mm256_set1_ps(scalar);
 
     for (; currentIndex + 8 <= size; currentIndex += 8) {
-        __m256i currentVector = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(&array[currentIndex]));
-        _mm256_storeu_si256(reinterpret_cast<__m256i*>(&array[currentIndex]), _mm256_add_epi32(currentVector, scalarVector));
+        __m256 currentVector = _mm256_loadu_ps(&array[currentIndex]);
+        __m256 currentResult = _mm256_add_ps(scalarVector, currentVector);
+        _mm256_storeu_ps(&array[currentIndex], currentResult);
     }
-    
+
     while (currentIndex != size) {
         array[currentIndex] += scalar;
         currentIndex += 1;
     }
 }
 
-int main() {
-    constexpr size_t size = 17;
-    int left[size]  = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 };
-    int right[size]  = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 };
-
-    addScalarToArray(left, size, 2);
-    addScalarToArrayAVX(right, size, 2);
+void printArray(const float* array, size_t size) {
+    if (!array || size == 0) {
+        throw std::runtime_error("Nullptr detected or size equal zero");
+    }
 
     for (size_t i = 0; i < size; i++) {
-        std::cout << "[ " << left[i] << " " << right[i] << " ]" << std::endl;
+        std::cout << array[i] << " ";
     }
-    
+    std::cout << std::endl;
+}
+
+double calculateTime(functionPredicate predicate, float* array, const float scalar, size_t size) {
+    auto start = std::chrono::high_resolution_clock::now();
+    predicate(array, scalar, size);
+    auto end = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double> result = end - start;
+
+    return result.count();
+}
+
+int main() {
+    float array[10] = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f };
+    std::cout << calculateTime(addScalar, array, 10, 10) * 10000 << std::endl;
+    std::cout << calculateTime(addScalarAVX, array, 10, 10) * 10000 << std::endl;
+
     return 0;
 }
