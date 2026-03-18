@@ -57,7 +57,9 @@ double calculateTime(functionPredicate predicate, float* array, const float scal
 int main() {
     float array[10] = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f };
     std::cout << calculateTime(addScalar, array, 10, 10) * 10000 << std::endl;
+    printArray(array, 10);
     std::cout << calculateTime(addScalarAVX, array, 10, 10) * 10000 << std::endl;
+    printArray(array, 10);
 
     return 0;
 }
