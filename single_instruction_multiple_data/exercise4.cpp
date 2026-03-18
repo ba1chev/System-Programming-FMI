@@ -1,54 +1,65 @@
 #include <iostream>
 #include "immintrin.h"
 
+typedef void (*functionPredicate)(float*, const float, size_t);
 
-float scalarMultiplication(const float* left, const float* right, size_t size) {
-    if (!left || !right) throw std::runtime_error("Nullptr detected");
-    float result = 0;
+void scalarMultiplication(float* array, const float scalar, size_t size) {
+    if (!array || size == 0) {
+        throw std::runtime_error("Nullptr detected or size equal zero");
+    }
 
     for (size_t i = 0; i < size; i++) {
-        result += left[i] * right[i];
+        array[i] *= scalar;
     }
-    
-    return result;
 }
 
-float scalarMultiplicationAVX(const float* left, const float* right, size_t size) {
-    if (!left || !right) throw std::runtime_error("Nullptr detected");
+void scalarMultiplicationAVX(float* array, const float scalar, size_t size) {
+    if (!array || size == 0) {
+        throw std::runtime_error("Nullptr detected or size equal zero");
+    }
 
+    __m256 scalarVector = _mm256_set1_ps(scalar);
     size_t currentIndex = 0;
-    float result = 0;
-    __m256 resultVector = _mm256_setzero_ps();
 
     for (; currentIndex + 8 <= size; currentIndex += 8) {
-        __m256 leftVector = _mm256_loadu_ps(&left[currentIndex]);
-        __m256 rightVector = _mm256_loadu_ps(&right[currentIndex]);
-       resultVector = _mm256_add_ps(resultVector, _mm256_mul_ps(leftVector, rightVector));
-    }
-    
-    float dumpingBuffer[8] {};
-    _mm256_storeu_ps(&dumpingBuffer[0], resultVector);
-
-    for (size_t i = 0; i < 8; i++) {
-        result += dumpingBuffer[i];
+        __m256 currentVector = _mm256_load_ps(&array[currentIndex]);
+        __m256 currentMultResult = _mm256_mul_ps(currentVector, scalarVector);
+        _mm256_storeu_ps(&array[currentIndex], currentMultResult);
     }
     
     while (currentIndex != size) {
-        result += left[currentIndex] * right[currentIndex];
+        array[currentIndex] *= scalar;
         currentIndex += 1;
     }
+}
 
-    return result;
+double calculateDuration(functionPredicate predicate, float* array, const float scalar, size_t size) {
+    auto start = std::chrono::high_resolution_clock::now();
+    predicate(array, scalar, size);
+    auto end = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double> result = end - start;
+
+    return result.count();
+}
+
+void printArray(const float* array, size_t size) {
+    if (!array || size == 0) {
+        throw std::runtime_error("Nullptr detected or size equal zero");
+    }
+
+    for (size_t i = 0; i < size; i++) {
+        std::cout << array[i] << " ";
+    }
+    
+    std::cout << std::endl;
 }
 
 int main() {
-    constexpr size_t size = 17;
-    float left[size]  = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f, 13.0f, 14.0f, 15.0f, 16.0f, 17.0f };
-    float right[size]  = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f, 13.0f, 14.0f, 15.0f, 16.0f, 17.0f };
-
-    float result1 = scalarMultiplication(left, right, size);
-    float result2 = scalarMultiplicationAVX(left, right, size);
-    std::cout << "[ " << result1 << " " << result2 << " ]" << std::endl;
+    float array[10] = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f };
+    std::cout << calculateDuration(scalarMultiplication, array, 2, 10) * 10000 << std::endl;
+    printArray(array, 10);
+    std::cout << calculateDuration(scalarMultiplicationAVX, array, 2, 10) * 10000 << std::endl;
+    printArray(array, 10);
 
     return 0;
 }
