@@ -126,15 +126,17 @@ void printArray(const float* array, size_t size) {
 int main() {
     float array1[1000] {};
     float array2[1000] {};
+    float array3[1000] {};
 
     for (size_t i = 0; i < 1000; i++) {
         array1[i] = float(i);
         array2[i] = float(i);
+        array3[i] = float(i);
     }
 
     std::cout << calculateDuration(softThresholding, array1, 1000, 5, 1000) * 10 << std::endl;
     std::cout << calculateDuration(softThresholdingAVX1, array2, 1000, 5, 1000) * 10 << std::endl;
-    std::cout << calculateDuration(softThresholdingAVX2, array2, 1000, 5, 1000) * 10 << std::endl;
+    std::cout << calculateDuration(softThresholdingAVX2, array3, 1000, 5, 1000) * 10 << std::endl;
 
     return 0;
 }
