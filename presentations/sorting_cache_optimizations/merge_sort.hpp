@@ -4,19 +4,19 @@
 
 
 template <class T>
-void merge(std::vector<T>& arr, size_t left, size_t middle, size_t right) {
+void merge(std::vector<T>& array, size_t left, size_t middle, size_t right) {
     size_t leftSize = middle - left + 1;
     size_t rightSize = right - middle;
 
-    std::vector<T> leftArr(leftSize);
-    std::vector<T> rightArr(rightSize);
+    std::vector<T> leftArray(leftSize);
+    std::vector<T> rightArray(rightSize);
 
     for (size_t i = 0; i < leftSize; i++) {
-        leftArr[i] = arr[left + i];
+        leftArray[i] = array[left + i];
     }
 
     for (size_t i = 0; i < rightSize; i++) {
-        rightArr[i] = arr[middle + i + 1];
+        rightArray[i] = array[middle + i + 1];
     }
        
     size_t i = 0;
@@ -24,12 +24,12 @@ void merge(std::vector<T>& arr, size_t left, size_t middle, size_t right) {
     size_t k = left;
 
     while (i < leftSize && j < rightSize) {
-        if (leftArr[i] <= rightArr[j]) {
-            arr[k] = leftArr[i];
+        if (leftArray[i] <= rightArray[j]) {
+            array[k] = leftArray[i];
             i += 1;
         }
         else {
-            arr[k] = rightArr[j];
+            array[k] = rightArray[j];
             j += 1;
         }
 
@@ -37,26 +37,34 @@ void merge(std::vector<T>& arr, size_t left, size_t middle, size_t right) {
     }
 
     while (i < leftSize) {
-        arr[k] = leftArr[i];
+        array[k] = leftArray[i];
         i += 1;
         k += 1;
 
     }
 
     while (j < rightSize) {
-        arr[k] = rightArr[j];
+        array[k] = rightArray[j];
         j += 1;
         k += 1;
     }
 }
 
 template <class T>
-void mergeSort(std::vector<T>& arr, size_t left, size_t right) {
-    if (left < right)  {
-        size_t middle = left + (right - left) / 2;
+void mergeSort(std::vector<T>& array) {
+    size_t size = array.size();
+    if (size <= 1) {
+        return;
+    }
 
-        mergeSort(arr, left, middle);
-        mergeSort(arr, middle + 1, right);
-        merge(arr, left, middle, right);
+    for (size_t currentSize = 1; currentSize < size; currentSize *= 2) {
+        for (size_t left = 0; left < size - 1; left += 2 * currentSize) {
+            size_t middle = std::min(left + currentSize - 1, size - 1);
+            size_t right = std::min(left + 2 * currentSize - 1, size - 1);
+
+            if (middle < right) {
+                merge(array, left, middle, right);
+            }
+        }
     }
 }
