@@ -7,122 +7,214 @@ from matplotlib.ticker import ScalarFormatter
 
 CPU_FREQ_HZ = 4.5e9  # M4 Pro P-core up to ~4.5 GHz
 
+ALGO_STYLES = {
+    'quicksort':       {'color': '#1f77b4', 'marker': 'o', 'ls': '-'},
+    'quicksort_tuned': {'color': '#1f77b4', 'marker': 'o', 'ls': '--'},
+    'mergesort':       {'color': '#ff7f0e', 'marker': 's', 'ls': '-'},
+    'mergesort_tuned': {'color': '#ff7f0e', 'marker': 's', 'ls': '--'},
+    'radixsort_8bit':  {'color': '#2ca02c', 'marker': '^', 'ls': '-'},
+    'radixsort_4bit':  {'color': '#2ca02c', 'marker': '^', 'ls': '--'},
+}
+
+ALGO_LABELS = {
+    'quicksort':       'Quicksort',
+    'quicksort_tuned': 'Quicksort (tuned)',
+    'mergesort':       'Mergesort',
+    'mergesort_tuned': 'Mergesort (tuned)',
+    'radixsort_8bit':  'Radix Sort (8-bit)',
+    'radixsort_4bit':  'Radix Sort (4-bit)',
+}
+
+CACHE_BOUNDARIES = [
+    (128 * 1024 // 4, 'L1D 128KB'),     # uint32 elements that fill L1
+    (32 * 1024 * 1024 // 4, 'L2 32MB'),  # uint32 elements that fill L2
+]
+
+
 def load_csv(file_name: str) -> DataFrame:
     return pd.read_csv(file_name)
 
-def plot_absolute_time(data_frame: DataFrame):
-    plt.figure(figsize=(10, 6))
-    plt.plot(data_frame['size'], data_frame['quicksort_ms'], 'o-', label='Quicksort', linewidth=2, markersize=8)
-    plt.plot(data_frame['size'], data_frame['mergesort_ms'], 's-', label='Merge Sort', linewidth=2, markersize=8)
-    plt.plot(data_frame['size'], data_frame['radixsort_ms'], '^-', label='Radix Sort', linewidth=2, markersize=8)
-    
-    plt.xscale('log')
-    plt.yscale('log')
-    plt.xlabel('Брой елементи (n)', fontsize=12)
-    plt.ylabel('Време (ms)', fontsize=12)
-    plt.title('Сравнение на сортиращи алгоритми (log-log скала)', fontsize=14)
-    plt.legend(fontsize=11, loc='upper left')
-    plt.grid(True, which='both', alpha=0.3)
-    plt.tight_layout()
+
+def has_counters(df: DataFrame) -> bool:
+    return 'cycles' in df.columns and df['cycles'].sum() > 0
+
+
+def _draw_cache_lines(ax):
+    ylim = ax.get_ylim()
+    for boundary, label in CACHE_BOUNDARIES:
+        ax.axvline(x=boundary, color='gray', linestyle=':', alpha=0.5)
+        ax.text(boundary * 1.05, ylim[1] * 0.88, label,
+                fontsize=8, color='gray', rotation=90, va='top')
+
+
+def _plot_per_algo(df, y_col, ylabel, title, per_item=True, logy=False):
+    fig, ax = plt.subplots(figsize=(11, 6))
+
+    for algo_name, group in df.groupby('algo_name'):
+        style = ALGO_STYLES.get(algo_name, {})
+        label = ALGO_LABELS.get(algo_name, algo_name)
+        y = group[y_col] / group['size'] if per_item else group[y_col]
+        ax.plot(group['size'], y, label=label,
+                color=style.get('color'), marker=style.get('marker'),
+                linestyle=style.get('ls', '-'), linewidth=2, markersize=6)
+
+    ax.set_xscale('log', base=2)
+    if logy:
+        ax.set_yscale('log')
+    ax.xaxis.set_major_formatter(ScalarFormatter())
+    ax.set_xlabel('Брой елементи (n)', fontsize=12)
+    ax.set_ylabel(ylabel, fontsize=12)
+    ax.set_title(title, fontsize=14)
+    ax.legend(fontsize=10, loc='best')
+    ax.grid(True, which='both', alpha=0.3)
+    _draw_cache_lines(ax)
+    fig.tight_layout()
+    return fig
+
+
+def plot_time_per_element(df: DataFrame):
+    fig = _plot_per_algo(df, 'time_ms', 'Наносекунди на елемент',
+                         'Време на елемент — всички алгоритми',
+                         per_item=False, logy=False)
+    ax = fig.axes[0]
+    for algo_name, group in df.groupby('algo_name'):
+        style = ALGO_STYLES.get(algo_name, {})
+        label = ALGO_LABELS.get(algo_name, algo_name)
+        y = group['time_ms'] / group['size'] * 1e6
+        ax.plot(group['size'], y, label=label,
+                color=style.get('color'), marker=style.get('marker'),
+                linestyle=style.get('ls', '-'), linewidth=2, markersize=6)
+    ax.clear()
+
+    for algo_name, group in df.groupby('algo_name'):
+        style = ALGO_STYLES.get(algo_name, {})
+        label = ALGO_LABELS.get(algo_name, algo_name)
+        y = group['time_ms'] / group['size'] * 1e6
+        ax.plot(group['size'], y, label=label,
+                color=style.get('color'), marker=style.get('marker'),
+                linestyle=style.get('ls', '-'), linewidth=2, markersize=6)
+
+    ax.set_xscale('log', base=2)
+    ax.xaxis.set_major_formatter(ScalarFormatter())
+    ax.set_xlabel('Брой елементи (n)', fontsize=12)
+    ax.set_ylabel('Наносекунди на елемент', fontsize=12)
+    ax.set_title('Време на елемент — кеш ефекти', fontsize=14)
+    ax.legend(fontsize=10, loc='best')
+    ax.grid(True, which='both', alpha=0.3)
+    _draw_cache_lines(ax)
+    fig.tight_layout()
     plt.show()
 
-def plot_time_per_element(data_frame: DataFrame):
-    plt.figure(figsize=(10, 6))
-    
-    qs_per = data_frame['quicksort_ms'] / data_frame['size'] * 1e6
-    ms_per = data_frame['mergesort_ms'] / data_frame['size'] * 1e6
-    rs_per = data_frame['radixsort_ms'] / data_frame['size'] * 1e6
-    
-    plt.plot(data_frame['size'], qs_per, 'o-', label='Quicksort', linewidth=2, markersize=8)
-    plt.plot(data_frame['size'], ms_per, 's-', label='Merge Sort', linewidth=2, markersize=8)
-    plt.plot(data_frame['size'], rs_per, '^-', label='Radix Sort', linewidth=2, markersize=8)
-    
-    plt.xscale('log')
-    plt.xlabel('Брой елементи (n)', fontsize=12)
-    plt.ylabel('Наносекунди на елемент', fontsize=12)
-    plt.title('Време на елемент — визуализация на кеш ефектите', fontsize=14)
-    plt.legend(fontsize=11)
-    plt.grid(True, which='both', alpha=0.3)
-    
-    plt.axvline(x=32768, color='gray', linestyle='--', alpha=0.5)
-    plt.axvline(x=3145728, color='gray', linestyle='--', alpha=0.5)
-    ylim = plt.ylim()
-    plt.text(32768, ylim[1] * 0.9, ' L1 (128KB)', fontsize=9, color='gray')
-    plt.text(3145728, ylim[1] * 0.9, ' L2 (12MB)', fontsize=9, color='gray')
-    
-    plt.tight_layout()
+
+def plot_cycles_per_item(df: DataFrame):
+    _plot_per_algo(df, 'cycles', 'Clock cycles / елемент',
+                   'Cycles per item — в стила на LaMarca & Ladner (1999)')
     plt.show()
 
-def plot_normalized_by_complexity(data_frame: DataFrame):
-    plt.figure(figsize=(10, 6))
-    
-    n = data_frame['size']
-    qs_norm = data_frame['quicksort_ms'] / (n * np.log2(n)) * 1e6
-    ms_norm = data_frame['mergesort_ms'] / (n * np.log2(n)) * 1e6
-    rs_norm = data_frame['radixsort_ms'] / n * 1e6
-    
-    plt.plot(n, qs_norm, 'o-', label='Quicksort / (n·log n)', linewidth=2, markersize=8)
-    plt.plot(n, ms_norm, 's-', label='Merge Sort / (n·log n)', linewidth=2, markersize=8)
-    plt.plot(n, rs_norm, '^-', label='Radix Sort / n', linewidth=2, markersize=8)
-    
-    plt.xscale('log')
-    plt.xlabel('Брой елементи (n)', fontsize=12)
-    plt.ylabel('Нормализирано време (ns)', fontsize=12)
-    plt.title('Реално време vs теоретична сложност', fontsize=14)
-    plt.legend(fontsize=11)
-    plt.grid(True, which='both', alpha=0.3)
-    plt.tight_layout()
+
+def plot_instructions_per_item(df: DataFrame):
+    _plot_per_algo(df, 'instructions', 'Instructions / елемент',
+                   'Инструкции на елемент — tradeoff: повече инструкции, по-малко cache miss')
     plt.show()
 
-def plot_speedup_vs_quicksort(data_frame: DataFrame):
-    plt.figure(figsize=(10, 6))
-    
-    speedup = data_frame['quicksort_ms'] / data_frame['radixsort_ms']
-    
-    plt.plot(data_frame['size'], speedup, 'o-', color='green', linewidth=2, markersize=10)
-    plt.axhline(y=1, color='red', linestyle='--', alpha=0.5, label='Равни')
-    
-    plt.xscale('log')
-    plt.xlabel('Брой елементи (n)', fontsize=12)
-    plt.ylabel('Колко пъти Radix е по-бърз от Quicksort', fontsize=12)
-    plt.title('Radix Sort speedup спрямо Quicksort', fontsize=14)
-    plt.legend(fontsize=11)
-    plt.grid(True, which='both', alpha=0.3)
-    plt.tight_layout()
+
+def plot_l1d_misses_per_item(df: DataFrame):
+    _plot_per_algo(df, 'l1d_miss_ld', 'L1D load misses / елемент',
+                   'L1D Cache Misses (load) на елемент')
     plt.show()
 
-def plot_cycles_per_item(data_frame: DataFrame):
-    plt.figure(figsize=(10, 6))
-    
-    qs_cycles = data_frame['quicksort_ms'] * 1e-3 * CPU_FREQ_HZ / data_frame['size']
-    ms_cycles = data_frame['mergesort_ms'] * 1e-3 * CPU_FREQ_HZ / data_frame['size']
-    rs_cycles = data_frame['radixsort_ms'] * 1e-3 * CPU_FREQ_HZ / data_frame['size']
-    
-    sizes_k = data_frame['size'] / 1000
-    
-    plt.plot(sizes_k, rs_cycles, 's-', label='Radix Sort', linewidth=2, markersize=8, color='black')
-    plt.plot(sizes_k, qs_cycles, 'o-', label='Quicksort', linewidth=2, markersize=8, color='#1f77b4')
-    plt.plot(sizes_k, ms_cycles, '^-', label='Merge Sort', linewidth=2, markersize=8, color='orange')
-    
-    plt.xscale('log', base=2)
-    plt.xlabel('Size (K items to sort)', fontsize=12)
-    plt.ylabel('Clock cycles / item', fontsize=12)
-    plt.title('Cycles per item — в стила на LaMarca & Ladner (1999)', fontsize=14)
-    plt.legend(fontsize=11)
-    plt.grid(True, which='both', alpha=0.3)
-    
-    plt.gca().xaxis.set_major_formatter(ScalarFormatter())
-    plt.tight_layout()
+
+def plot_l2_misses_per_item(df: DataFrame):
+    _plot_per_algo(df, 'l2_miss', 'L2 misses / елемент',
+                   'L2 Cache Misses на елемент')
     plt.show()
+
+
+def plot_branch_mispredicts_per_item(df: DataFrame):
+    _plot_per_algo(df, 'branch_mispredict', 'Branch mispredicts / елемент',
+                   'Branch Mispredictions на елемент')
+    plt.show()
+
+
+def plot_ipc(df: DataFrame):
+    fig, ax = plt.subplots(figsize=(11, 6))
+
+    for algo_name, group in df.groupby('algo_name'):
+        style = ALGO_STYLES.get(algo_name, {})
+        label = ALGO_LABELS.get(algo_name, algo_name)
+        ipc = group['instructions'].values.astype(float) / np.maximum(group['cycles'].values, 1)
+        ax.plot(group['size'], ipc, label=label,
+                color=style.get('color'), marker=style.get('marker'),
+                linestyle=style.get('ls', '-'), linewidth=2, markersize=6)
+
+    ax.set_xscale('log', base=2)
+    ax.xaxis.set_major_formatter(ScalarFormatter())
+    ax.set_xlabel('Брой елементи (n)', fontsize=12)
+    ax.set_ylabel('IPC (Instructions Per Cycle)', fontsize=12)
+    ax.set_title('IPC — ниско IPC = cache bottleneck', fontsize=14)
+    ax.legend(fontsize=10, loc='best')
+    ax.grid(True, which='both', alpha=0.3)
+    _draw_cache_lines(ax)
+    fig.tight_layout()
+    plt.show()
+
+
+def plot_cache_miss_bar_comparison(df: DataFrame):
+    target_sizes = sorted(df['size'].unique())
+    pick = [s for s in target_sizes if s >= 100000]
+    if len(pick) > 4:
+        pick = [pick[0], pick[len(pick) // 3], pick[2 * len(pick) // 3], pick[-1]]
+
+    pairs = [
+        ('quicksort', 'quicksort_tuned'),
+        ('mergesort', 'mergesort_tuned'),
+        ('radixsort_8bit', 'radixsort_4bit'),
+    ]
+
+    fig, axes = plt.subplots(1, len(pairs), figsize=(5 * len(pairs), 6), sharey=True)
+    if len(pairs) == 1:
+        axes = [axes]
+
+    for ax, (orig, tuned) in zip(axes, pairs):
+        x = np.arange(len(pick))
+        width = 0.35
+
+        orig_vals, tuned_vals = [], []
+        for sz in pick:
+            o = df[(df['algo_name'] == orig) & (df['size'] == sz)]
+            t = df[(df['algo_name'] == tuned) & (df['size'] == sz)]
+            orig_vals.append(o['l1d_miss_ld'].values[0] / sz if len(o) else 0)
+            tuned_vals.append(t['l1d_miss_ld'].values[0] / sz if len(t) else 0)
+
+        ax.bar(x - width / 2, orig_vals, width, label=ALGO_LABELS.get(orig, orig))
+        ax.bar(x + width / 2, tuned_vals, width, label=ALGO_LABELS.get(tuned, tuned))
+        ax.set_xticks(x)
+        ax.set_xticklabels([f'{s // 1000}K' for s in pick], fontsize=9)
+        ax.set_xlabel('Размер', fontsize=11)
+        ax.legend(fontsize=9)
+        ax.grid(axis='y', alpha=0.3)
+
+    axes[0].set_ylabel('L1D load misses / елемент', fontsize=11)
+    fig.suptitle('L1D Cache Miss сравнение: оригинал vs tuned', fontsize=14)
+    fig.tight_layout()
+    plt.show()
+
 
 if __name__ == "__main__":
-    data_frame = load_csv("result.csv")
+    df = load_csv("result.csv")
     print("Loaded data:")
-    print(data_frame)
+    print(df.to_string(index=False))
     print()
-    
-    plot_absolute_time(data_frame)
-    plot_time_per_element(data_frame)
-    plot_normalized_by_complexity(data_frame)
-    plot_speedup_vs_quicksort(data_frame)
-    plot_cycles_per_item(data_frame)
+
+    plot_time_per_element(df)
+
+    if has_counters(df):
+        plot_cycles_per_item(df)
+        plot_instructions_per_item(df)
+        plot_l1d_misses_per_item(df)
+        plot_l2_misses_per_item(df)
+        plot_branch_mispredicts_per_item(df)
+        plot_ipc(df)
+        plot_cache_miss_bar_comparison(df)
+    else:
+        print("No hardware counter data — run benchmark with sudo to collect counters.")
